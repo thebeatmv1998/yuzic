@@ -98,4 +98,23 @@ describe('MediaBrowser password authentication', () => {
     expect(headersOf().Authorization).toBe('Basic ' + btoa('proxy:pw'));
     expect(headersOf()['X-Emby-Authorization']).toContain('Client="Yuzic"');
   });
+
+  it('sends configured custom headers on the login request', async () => {
+    await connect(
+      JELLYFIN_BRAND,
+      'https://music.example',
+      'zack',
+      'secret',
+      undefined,
+      [
+        { name: 'X-Api-Key', value: 'proxy-secret' },
+        { name: 'X-Authentik-Username', value: 'zack' },
+      ]
+    );
+
+    expect(headersOf()).toMatchObject({
+      'X-Api-Key': 'proxy-secret',
+      'X-Authentik-Username': 'zack',
+    });
+  });
 });
