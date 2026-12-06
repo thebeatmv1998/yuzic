@@ -75,7 +75,10 @@ artwork hosted on Cover Art Archive or a user-supplied URL.
   iOS Keychain / Android Keystore as `customHeaders`, never in Redux or MMKV.
   The `Server` record carries only the header *names*.
 - **Values are never logged and never put in a URL.** Requests carry them in
-  HTTP headers; the app has no code path that prints them.
+  HTTP headers; the app has no code path that prints them. With upstream 2.18.0
+  the diagnostics log additionally scrubs records at capture (full query string
+  and `user:pass@` removed, secret-named fields redacted) before they reach the
+  on-disk store or an export.
 - **Header injection is refused before storage.** Names must be RFC 7230 tokens;
   values may not contain CR, LF, NUL or any other control character.
 - **The app's own headers cannot be displaced.** `Host`, `Content-Length`,
@@ -121,14 +124,28 @@ npm run architecture:check
 
 ## Updating from upstream
 
+The fork's default branch is `custom-request-header`; `master` in the fork is
+not the integration branch. Merge upstream's release tag or `master` directly:
+
 ```sh
-git fetch origin
-git merge origin/master   # or rebase the fork branch
+git fetch upstream --tags --prune
+git merge upstream/master        # or a specific tag, e.g. 2.18.0
 ```
 
-`origin` points at this fork; add the upstream repository as a second remote if
-you cloned only the fork:
+Add the upstream remote if it is missing:
 
 ```sh
 git remote add upstream https://github.com/yuzicapp/yuzic.git
 ```
+
+When the merge bumps `yuzic-engine`, regenerate the patch against the new
+version (`npx patch-package yuzic-engine`) and delete the old
+`patches/yuzic-engine+<old>.patch`; `postinstall` fails if the patch does not
+apply. The usual conflict is `src/app/_layout.tsx`, where this fork adds
+`ExternalResolutionProvider` mounting while upstream may change the diagnostics
+install or error-boundary wiring — keep both.
+
+The release APK is built unsigned by `.github/workflows/custom-apk.yml`
+(engine 1.3.2 needs the Unix toolchain for FFmpeg/ALAC) and signed locally;
+`npm ci --omit=dev` is the CI install, so `patch-package` must stay in
+`dependencies`.

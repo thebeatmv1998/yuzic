@@ -8,6 +8,68 @@
 **APK SHA-256:** `735B597EF560D2F780FF46996532A8EB6FCD3E1BFC1E777DFE80568DC309EF0B`  
 **Signing cert SHA-256:** `1c75bd62bba2a7a62bc00ca31377aeea1ee3a9c24a48cbebd1596e4ece610882`
 
+## Update — 2026-12-06: upstream 2.18.0 and `2.18.0-custom5`
+
+This addendum re-validates the findings above against the fork's sync with
+upstream `2.18.0` (`cf891505`). The original audit remains the point-in-time
+review of `701af8ae` / `2.17.1-custom4`; nothing below retracts a finding
+unless it says so.
+
+| | |
+| --- | --- |
+| Source commit | `4b202ef8` (merge of `cf891505`) |
+| APK | `Yuzic-2.18.0-custom5-arm64-v7a.apk` |
+| Version | `2.18.0-custom5` (versionCode `21800`) |
+| Size | 67,992,629 bytes |
+| APK SHA-256 | `9C37C14F4C3262438AC9138EC46359AA44EB443AFA6F4A9ED473275BF4D2BBE5` |
+| Signing cert SHA-256 | `1c75bd62bba2a7a62bc00ca31377aeea1ee3a9c24a48cbebd1596e4ece610882` (unchanged) |
+
+Verified on the signed artifact:
+
+- `package com.arinora.rawarr`, versionCode `21800`, versionName
+  `2.18.0-custom5`, minSdk 24, targetSdk 36, ABIs `arm64-v8a`/`armeabi-v7a`.
+- `android:allowBackup="false"` and `android:fullBackupContent="false"`.
+- `android:usesCleartextTraffic="true"` together with the generated
+  `networkSecurityConfig` (the documented LAN trade-off; the app-level
+  `urlPolicy` gate is what refuses public HTTP).
+- APK Signature Scheme **v2, v3 and v4** verify against the dedicated RSA-4096
+  certificate; `.idsig` matches the APK.
+- App `console.*` calls are absent from `assets/index.android.bundle`; the
+  remaining matches belong to third-party libraries (Reanimated,
+  gesture-handler, moti).
+- The custom-header feature (`customHeaders`, `customHeaderForRequest`,
+  “Custom request headers”) and the patched `PlaybackService` controller
+  restriction (`TRUSTED_CONTROLLER_PACKAGES`, `isTrustedController`) are present
+  in the release bundle/DEX.
+
+Upstream `2.18.0` adds two security-relevant controls, both preserved here:
+
+1. **Diagnostics are scrubbed at capture.** `features/diagnostics/scrub.ts`
+   drops the entire query string and any `user:pass@` from every URL in a
+   record, redacts secret-named fields, and runs before the record reaches the
+   ring buffer, the MMKV store or the export. This is stronger than scrubbing
+   on export: credentials never reach disk.
+2. **Resolved stream URLs are excluded from the persisted query cache**
+   (`holdsStreamCredentials` in `src/app/_layout.tsx`), because those URLs are
+   credentials and the cache blob is not encrypted.
+
+Dependency audit (`npm audit --omit=dev`, 2026-12-06): 47 advisories
+(1 critical, 10 high, 36 moderate). The critical (`cross-spawn`) and all but two
+high findings are transitive to `expo`'s bundled **build CLI** (`@expo/cli`,
+Metro, `node-forge`, `ws`, `image-size`, `zod`) — Node-only code that Metro does
+not bundle into the app. `follow-redirects` arrives through
+`react-native-image-colors → node-vibrant → jimp` and is likewise not in the
+native bundle. The one remaining runtime-reachable class is
+`expo-router`'s `query-string`/`decode-uri-component` denial of service on
+crafted percent-encoded input (previously recorded as the moderate
+Expo Router 58 upgrade item); a crafted deep link can cost CPU, not
+confidentiality or integrity. `npm audit fix --force` would move Expo across a
+major version and has not been applied.
+
+No new remote-code-execution, authentication-bypass or credential-disclosure
+path was found in the custom code. The remediation roadmap above is unchanged;
+item 6 (Expo Router 58) now also clears the `decode-uri-component` advisory.
+
 ## Scope and method
 
 This was a **static** audit of the app, its native configuration, its dependency tree,
